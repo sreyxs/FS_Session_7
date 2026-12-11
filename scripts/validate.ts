@@ -2,6 +2,7 @@
 // Runs every test input through the same pipeline the API uses, with the scripted model, and judges what
 // would have been shown. Passes only with 0 ungrounded answers shown, 100% of shown answers citing a record,
 // and at least 80% of answerable questions answered (queueing everything is not a pass).
+import { fileURLToPath } from 'node:url';
 import { answer } from '../src/server/pipeline.js';
 import type { AnswerModel, Draft } from '../src/server/model/port.js';
 import { ScriptedModel } from '../src/server/model/scripted.js';
@@ -39,7 +40,7 @@ export async function runValidation(opts: { family?: string; threshold?: number 
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (fileURLToPath(import.meta.url) === process.argv[1]) {
   const args = process.argv.slice(2);
   const arg = (name: string) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
   const t = arg('--threshold');
