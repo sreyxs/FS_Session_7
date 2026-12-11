@@ -5,6 +5,7 @@ import { ScriptedModel } from './model/scripted.js';
 import type { PipelineDeps } from './pipeline.js';
 import { ApprovalQueue } from './queue.js';
 import { registerRoutes } from './routes.js';
+import { fileURLToPath } from 'node:url';
 
 export async function buildApp(opts: { logger?: boolean } = {}) {
   const app = Fastify({ logger: opts.logger ?? false });
@@ -16,7 +17,7 @@ export async function buildApp(opts: { logger?: boolean } = {}) {
   return app;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (fileURLToPath(import.meta.url) === process.argv[1]) {
   const app = await buildApp({ logger: true });
   await app.listen({ port: Number(process.env.PORT ?? 3070), host: '127.0.0.1' });
 }
