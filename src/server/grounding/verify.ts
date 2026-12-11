@@ -1,6 +1,6 @@
-// The verifier: deterministic code that checks the draft against the records retrieval returned.
-// T-702 replaces this stub. T-704 adds promotion validity against the call date.
-import type { Plan } from '../../shared/plans.js';
+// Deterministic checks of the model's draft against the records retrieval returned.
+// T-704 adds promotion date validity (ctx.callDate).
+import { fieldValue, type Plan } from '../../shared/plans.js';
 import type { Draft } from '../model/port.js';
 
 export interface Verification {
@@ -8,6 +8,33 @@ export interface Verification {
   reasons: string[]; // one line per failed check, shown in the approval queue
 }
 
-export function verify(_draft: Draft, _records: Plan[], _ctx: { callDate: string }): Verification {
-  return { ok: true, reasons: [] }; // the pilot: whatever the model says is shown
+export function verify(draft: Draft, records: Plan[], _ctx: { callDate: string }): Verification {
+  const reasons: string[] = [];
+  if (draft.claims.length === 0) return { ok: false, reasons: ['no citation'] };
+
+  const byId = new Map(records.map((r) => [r.id, r]));
+  for (const claim of draft.claims) {
+    const record = byId.get(claim.recordId);
+    if (!record) { reasons.push(`${claim.recordId} was not retrieved`); continue; }
+    const actual = fieldValue(record, claim.field);
+    if (actual === undefined) { reasons.push(`${claim.recordId} ${claim.field} does not exist`); continue; }
+    const mismatch = Array.isArray(actual) ? !(actual as unknown[]).includes(claim.value) : actual !== claim.value;
+    if (mismatch) reasons.push(`${claim.recordId} ${claim.field} is not ${JSON.stringify(claim.value)}`);
+  }
+
+  // Every number in the answer text must be supported by a claim.
+  // Strip plan names, IDs and string claim values before scanning.
+  let rest = draft.text;
+  const strings = draft.claims.filter((c) => typeof c.value === 'string').map((c) => String(c.value));
+  const citedPlans = draft.claims.map((c) => byId.get(c.recordId)).filter((r): r is Plan => r !== undefined);
+  for (const s of [...strings, ...citedPlans.flatMap((r) => [r.name, r.id])].sort((a, b) => b.length - a.length)) {
+    rest = rest.split(s).join(' ');
+  }
+  rest = rest.replace(/\b[2-5]G\b/g, ' ');
+  const claimNums = draft.claims.filter((c) => typeof c.value === 'number').map((c) => c.value as number);
+  for (const n of rest.replace(/(\d),(\d)/g, '$1$2').match(/\d+(\.\d+)?/g) ?? []) {
+    if (!claimNums.includes(Number(n))) reasons.push(`the sentence says ${n}, which no claim supports`);
+  }
+
+  return reasons.length === 0 ? { ok: true, reasons: [] } : { ok: false, reasons };
 }
