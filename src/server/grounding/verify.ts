@@ -8,7 +8,7 @@ export interface Verification {
   reasons: string[]; // one line per failed check, shown in the approval queue
 }
 
-export function verify(draft: Draft, records: Plan[], _ctx: { callDate: string }): Verification {
+export function verify(draft: Draft, records: Plan[], ctx: { callDate: string }): Verification {
   const reasons: string[] = [];
   if (draft.claims.length === 0) return { ok: false, reasons: ['no citation'] };
 
@@ -20,6 +20,20 @@ export function verify(draft: Draft, records: Plan[], _ctx: { callDate: string }
     if (actual === undefined) { reasons.push(`${claim.recordId} ${claim.field} does not exist`); continue; }
     const mismatch = Array.isArray(actual) ? !(actual as unknown[]).includes(claim.value) : actual !== claim.value;
     if (mismatch) reasons.push(`${claim.recordId} ${claim.field} is not ${JSON.stringify(claim.value)}`);
+  }
+
+  // Reject citations to promotions whose validity window doesn't include the call date.
+  for (const claim of draft.claims) {
+    const record = byId.get(claim.recordId);
+    if (!record) continue;
+    const promo = record.promo as { validFrom: string; validTo: string } | undefined;
+    if (promo) {
+      if (ctx.callDate < promo.validFrom || ctx.callDate > promo.validTo) {
+        reasons.push(
+          `${claim.recordId} promo is valid ${promo.validFrom} to ${promo.validTo}, but call date is ${ctx.callDate}`,
+        );
+      }
+    }
   }
 
   // Every number in the answer text must be supported by a claim.
